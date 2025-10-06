@@ -1,22 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export default function Notification() {
   const [notifications, setNotifications] = useState([]);
+  const notificationIdCounter = useRef(20000);
+  const timeoutsRef = useRef(new Map());
 
   useEffect(() => {
     const handleNotification = (e) => {
       const { message, type } = e.detail;
-      const id = Date.now();
+      const id = ++notificationIdCounter.current;
       setNotifications(prev => [...prev, { id, message, type }]);
       
       // Auto remove after 4 seconds
-      setTimeout(() => {
+      const timeoutId = setTimeout(() => {
         setNotifications(prev => prev.filter(n => n.id !== id));
+        timeoutsRef.current.delete(id);
       }, 4000);
+      
+      timeoutsRef.current.set(id, timeoutId);
     };
 
     window.addEventListener("show-notification", handleNotification);
-    return () => window.removeEventListener("show-notification", handleNotification);
+    return () => {
+      window.removeEventListener("show-notification", handleNotification);
+      // Clean up any pending timeouts
+      timeoutsRef.current.forEach(timeoutId => clearTimeout(timeoutId));
+      timeoutsRef.current.clear();
+    };
   }, []);
 
   return (

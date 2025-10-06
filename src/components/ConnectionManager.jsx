@@ -22,7 +22,6 @@ export default function ConnectionManager({ connections, onAddConnection, onDele
     if (!name || !host || !username) return;
 
     const newConnection = {
-      id: Date.now(),
       name,
       host,
       port,

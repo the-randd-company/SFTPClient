@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import PaneContainer from './components/PaneContainer';
 import Notification from './components/Notification';
 
@@ -6,6 +6,7 @@ export default function App() {
   const [connections, setConnections] = useState([]);
   const [showAddConnectionForm, setShowAddConnectionForm] = useState(false);
   const [showConnectionPills, setShowConnectionPills] = useState(false);
+  const connectionIdCounter = useRef(10000);
 
   // Listen for menu events from Electron
   useEffect(() => {
@@ -26,7 +27,10 @@ export default function App() {
   }, []);
 
   const addConnection = (conn) => {
-    setConnections(prev => [...prev, conn]);
+    // Generate a unique ID using a counter to ensure no duplicates
+    const uniqueId = ++connectionIdCounter.current;
+    const connectionWithId = { ...conn, id: uniqueId };
+    setConnections(prev => [...prev, connectionWithId]);
     setShowConnectionPills(true); // Auto-show pills bar after creating connection
   };
 

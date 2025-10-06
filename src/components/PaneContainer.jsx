@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ConnectionManager from './ConnectionManager';
 import ConnectionTabs from './ConnectionTabs';
 import FileExplorer from './FileExplorer';
 
 export default function PaneContainer({ connections, addConnection, deleteConnection, showAddConnectionForm, setShowAddConnectionForm, openConnectionInTab, showConnectionPills, setShowConnectionPills }) {
   const [panes, setPanes] = useState([]);
+  const tabIdCounter = useRef(30000);
+  const paneIdCounter = useRef(40000);
 
   // Initialize with local files tab pointing to C:\ (or home directory)
   useEffect(() => {
@@ -17,10 +19,12 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
           console.error("Failed to get home directory:", err);
         }
       }
+      const initialPaneId = ++paneIdCounter.current;
+      const initialTabId = ++tabIdCounter.current;
       setPanes([{ 
-        id: 1, 
-        tabs: [{ id: 101, name: "Local Files", type: "local", path: initialPath }], 
-        activeTabId: 101, 
+        id: initialPaneId, 
+        tabs: [{ id: initialTabId, name: "Local Files", type: "local", path: initialPath }], 
+        activeTabId: initialTabId, 
         width: null 
       }]);
     };
@@ -30,7 +34,8 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
   useEffect(() => {
     const handleOpenTab = (e) => {
       const conn = e.detail;
-      const newTab = { id: Date.now(), name: conn.name, type: "remote", connection: conn, path: "/" };
+      const newTabId = ++tabIdCounter.current;
+      const newTab = { id: newTabId, name: conn.name, type: "remote", connection: conn, path: "/" };
       setPanes(prev => prev.map((p, i) => i === 0 ? { ...p, tabs: [...p.tabs, newTab], activeTabId: newTab.id } : p));
     };
     window.addEventListener("open-connection-tab", handleOpenTab);
@@ -54,7 +59,8 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
       if (newFromTabs.length === 0 && prev.length > 1) {
         if (!toPaneId) {
           // Creating new pane
-          const newPane = { id: Date.now(), tabs: [tab], activeTabId: tab.id, width: null };
+          const newPaneId = ++paneIdCounter.current;
+          const newPane = { id: newPaneId, tabs: [tab], activeTabId: tab.id, width: null };
           return [...prev.filter(p => p.id !== fromPaneId), newPane];
         } else {
           // Moving to existing pane
@@ -76,7 +82,8 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
       
       if (!toPaneId) {
         // Create new pane
-        const newPane = { id: Date.now(), tabs: [tab], activeTabId: tab.id, width: null };
+        const newPaneId = ++paneIdCounter.current;
+        const newPane = { id: newPaneId, tabs: [tab], activeTabId: tab.id, width: null };
         return prev.map(p => p.id === fromPaneId ? newFromPane : p).concat(newPane);
       } else {
         // Move to existing pane
