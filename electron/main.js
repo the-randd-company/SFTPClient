@@ -9,6 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let mainWindow;
+const sftpConnections = new Map(); // Store persistent connections
 
 function createWindow() {
   mainWindow = new BrowserWindow({

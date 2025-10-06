@@ -42,17 +42,50 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
   const moveTab = (fromPaneId, tabId, toPaneId = null) => {
     setPanes(prev => {
       const fromPane = prev.find(p => p.id === fromPaneId);
+      if (!fromPane) return prev;
+      
       const tab = fromPane.tabs.find(t => t.id === tabId);
-      const newFromPane = { ...fromPane, tabs: fromPane.tabs.filter(t => t.id !== tabId) };
-      if (!toPaneId) {
-        const newPane = { id: Date.now(), tabs: [tab], activeTabId: tab.id };
-        return [...prev.filter(p => p.id !== fromPaneId), newFromPane, newPane];
+      if (!tab) return prev;
+      
+      // Remove tab from source pane
+      const newFromTabs = fromPane.tabs.filter(t => t.id !== tabId);
+      
+      // If source pane becomes empty, remove it
+      if (newFromTabs.length === 0 && prev.length > 1) {
+        if (!toPaneId) {
+          // Creating new pane
+          const newPane = { id: Date.now(), tabs: [tab], activeTabId: tab.id, width: null };
+          return [...prev.filter(p => p.id !== fromPaneId), newPane];
+        } else {
+          // Moving to existing pane
+          return prev.filter(p => p.id !== fromPaneId).map(p => {
+            if (p.id === toPaneId) {
+              return { ...p, tabs: [...p.tabs, tab], activeTabId: tab.id };
+            }
+            return p;
+          });
+        }
       }
-      return prev.map(p => {
-        if (p.id === fromPaneId) return newFromPane;
-        if (p.id === toPaneId) return { ...p, tabs: [...p.tabs, tab], activeTabId: tab.id };
-        return p;
-      });
+      
+      // Update source pane with remaining tabs
+      const newFromPane = { 
+        ...fromPane, 
+        tabs: newFromTabs,
+        activeTabId: newFromTabs.length > 0 ? newFromTabs[newFromTabs.length - 1].id : null
+      };
+      
+      if (!toPaneId) {
+        // Create new pane
+        const newPane = { id: Date.now(), tabs: [tab], activeTabId: tab.id, width: null };
+        return prev.map(p => p.id === fromPaneId ? newFromPane : p).concat(newPane);
+      } else {
+        // Move to existing pane
+        return prev.map(p => {
+          if (p.id === fromPaneId) return newFromPane;
+          if (p.id === toPaneId) return { ...p, tabs: [...p.tabs, tab], activeTabId: tab.id };
+          return p;
+        });
+      }
     });
   };
 
@@ -81,7 +114,13 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
           const activeTab = pane.tabs.find(t => t.id === pane.activeTabId);
           return (
             <div key={pane.id} style={{ flex: pane.width ? "none" : 1, width: pane.width || "auto", minWidth: 300, display: "flex", flexDirection: "column", borderLeft: index > 0 ? "1px solid #2a2a2a" : "none" }}>
-              <ConnectionTabs tabs={pane.tabs} activeTabId={pane.activeTabId} onSwitch={tabId => switchTab(pane.id, tabId)} onMove={tabId => moveTab(pane.id, tabId)} />
+              <ConnectionTabs 
+                paneId={pane.id}
+                tabs={pane.tabs} 
+                activeTabId={pane.activeTabId} 
+                onSwitch={tabId => switchTab(pane.id, tabId)} 
+                onMove={(tabId, targetPaneId) => moveTab(pane.id, tabId, targetPaneId)} 
+              />
               {activeTab && <FileExplorer tab={activeTab} onNavigate={(path) => updateTabPath(activeTab.id, path)} />}
             </div>
           );

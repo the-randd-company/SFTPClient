@@ -5,39 +5,53 @@ export default function FileExplorer({ tab, onNavigate }) {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [cache, setCache] = useState({});
 
   useEffect(() => {
     fetchFiles();
-  }, [tab.path, tab.type]);
+  }, [tab.path, tab.type, tab.connection?.id]);
 
   async function fetchFiles() {
+    // Check cache first
+    const cacheKey = tab.type === "local" ? `local:${tab.path}` : `remote:${tab.connection?.id}:${tab.path}`;
+    if (cache[cacheKey]) {
+      setFiles(cache[cacheKey]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     
     try {
+      let fileList;
       if (tab.type === "local") {
         // Read local file system via Electron IPC
         if (window.electronAPI) {
-          const fileList = await window.electronAPI.readDirectory(tab.path);
+          fileList = await window.electronAPI.readDirectory(tab.path);
           setFiles(fileList);
+          setCache(prev => ({ ...prev, [cacheKey]: fileList }));
         } else {
           // Fallback for development without Electron
-          setFiles([
+          fileList = [
             { name: "Documents", type: "d", path: "/Documents" },
             { name: "Downloads", type: "d", path: "/Downloads" },
             { name: "file.txt", type: "f", path: "/file.txt" }
-          ]);
+          ];
+          setFiles(fileList);
         }
       } else {
         // Read remote file system via SFTP
         if (window.electronAPI && tab.connection) {
           showNotification(`Connecting to ${tab.connection.name}...`, "info");
           try {
-            const fileList = await window.electronAPI.sftpListFiles(tab.connection, tab.path);
-            setFiles(fileList.map(f => ({
+            const sftpFiles = await window.electronAPI.sftpListFiles(tab.connection, tab.path);
+            fileList = sftpFiles.map(f => ({
               ...f,
               path: `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${f.name}`
-            })));
+            }));
+            setFiles(fileList);
+            setCache(prev => ({ ...prev, [cacheKey]: fileList }));
             showNotification(`Connected to ${tab.connection.name}`, "success");
           } catch (err) {
             showNotification(`Failed to connect to ${tab.connection.name}: ${err.message}`, "error");
@@ -45,11 +59,12 @@ export default function FileExplorer({ tab, onNavigate }) {
           }
         } else {
           // Fallback
-          setFiles([
+          fileList = [
             { name: "var", type: "d" },
             { name: "home", type: "d" },
             { name: "config.json", type: "f" }
-          ]);
+          ];
+          setFiles(fileList);
         }
       }
     } catch (err) {
