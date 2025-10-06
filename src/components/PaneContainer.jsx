@@ -3,7 +3,7 @@ import ConnectionManager from './ConnectionManager';
 import ConnectionTabs from './ConnectionTabs';
 import FileExplorer from './FileExplorer';
 
-export default function PaneContainer({ connections, addConnection, deleteConnection, showAddConnectionForm, setShowAddConnectionForm, openConnectionInTab }) {
+export default function PaneContainer({ connections, addConnection, deleteConnection, showAddConnectionForm, setShowAddConnectionForm, openConnectionInTab, showConnectionPills, setShowConnectionPills }) {
   const [panes, setPanes] = useState([]);
 
   // Initialize with local files tab pointing to C:\ (or home directory)
@@ -107,6 +107,8 @@ export default function PaneContainer({ connections, addConnection, deleteConnec
         onOpenConnection={handleOpenConnection}
         showForm={showAddConnectionForm}
         setShowForm={setShowAddConnectionForm}
+        showPills={showConnectionPills}
+        setShowPills={setShowConnectionPills}
       />
 
       <div style={{ display: "flex", flex: 1 }}>

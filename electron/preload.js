@@ -8,6 +8,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return () => ipcRenderer.removeListener("menu-add-connection", callback);
   },
   
+  onToggleConnectionPills: (callback) => {
+    ipcRenderer.on("menu-toggle-connection-pills", callback);
+    return () => ipcRenderer.removeListener("menu-toggle-connection-pills", callback);
+  },
+  
   // File system operations
   readDirectory: (dirPath) => ipcRenderer.invoke("fs-readdir", dirPath),
   statFile: (filePath) => ipcRenderer.invoke("fs-stat", filePath),

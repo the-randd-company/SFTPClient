@@ -5,19 +5,29 @@ import Notification from './components/Notification';
 export default function App() {
   const [connections, setConnections] = useState([]);
   const [showAddConnectionForm, setShowAddConnectionForm] = useState(false);
+  const [showConnectionPills, setShowConnectionPills] = useState(false);
 
   // Listen for menu events from Electron
   useEffect(() => {
     if (window.electronAPI) {
-      const cleanup = window.electronAPI.onAddConnectionMenu(() => {
+      const cleanupAddConnection = window.electronAPI.onAddConnectionMenu(() => {
         setShowAddConnectionForm(true);
       });
-      return cleanup;
+      
+      const cleanupTogglePills = window.electronAPI.onToggleConnectionPills(() => {
+        setShowConnectionPills(prev => !prev);
+      });
+      
+      return () => {
+        cleanupAddConnection();
+        cleanupTogglePills();
+      };
     }
   }, []);
 
   const addConnection = (conn) => {
     setConnections(prev => [...prev, conn]);
+    setShowConnectionPills(true); // Auto-show pills bar after creating connection
   };
 
   const deleteConnection = (id) => {
@@ -38,6 +48,8 @@ export default function App() {
         showAddConnectionForm={showAddConnectionForm}
         setShowAddConnectionForm={setShowAddConnectionForm}
         openConnectionInTab={openConnectionInTab}
+        showConnectionPills={showConnectionPills}
+        setShowConnectionPills={setShowConnectionPills}
       />
       <Notification />
     </div>

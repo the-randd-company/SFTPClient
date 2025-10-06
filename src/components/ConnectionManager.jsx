@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
-export default function ConnectionManager({ connections, onAddConnection, onDeleteConnection, onOpenConnection, showForm, setShowForm }) {
+export default function ConnectionManager({ connections, onAddConnection, onDeleteConnection, onOpenConnection, showForm, setShowForm, showPills, setShowPills }) {
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
   const [port, setPort] = useState(22);
@@ -45,8 +45,8 @@ export default function ConnectionManager({ connections, onAddConnection, onDele
 
   return (
     <div style={{ borderBottom: "1px solid #2a2a2a", background: "#1a1a1a" }}>
-      {/* Connection Pills Bar - Only show when there are connections */}
-      {connections.length > 0 && (
+      {/* Connection Pills Bar - Only show when there are connections and showPills is true */}
+      {connections.length > 0 && showPills && (
         <div style={{ display: "flex", padding: "8px 12px", alignItems: "center", gap: "12px", overflowX: "auto", borderBottom: "1px solid #2a2a2a" }}>
           {connections.map(conn => (
             <div
@@ -97,6 +97,30 @@ export default function ConnectionManager({ connections, onAddConnection, onDele
               >✕</button>
             </div>
           ))}
+          <button
+            onClick={() => setShowPills(false)}
+            style={{ 
+              background: "transparent", 
+              border: "1px solid #3a3a3a", 
+              color: "#888", 
+              padding: "6px 12px", 
+              cursor: "pointer", 
+              fontSize: "12px",
+              borderRadius: "4px",
+              marginLeft: "8px",
+              whiteSpace: "nowrap"
+            }}
+            onMouseEnter={e => {
+              e.target.style.background = "#2a2a2a";
+              e.target.style.color = "#fff";
+            }}
+            onMouseLeave={e => {
+              e.target.style.background = "transparent";
+              e.target.style.color = "#888";
+            }}
+          >
+            Hide
+          </button>
         </div>
       )}
 

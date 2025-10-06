@@ -166,7 +166,9 @@ app.whenReady().then(() => {
         { type: "separator" },
         {
           label: "Manage Connections",
-          enabled: false // placeholder for future feature
+          click: () => {
+            mainWindow.webContents.send("menu-toggle-connection-pills");
+          }
         }
       ]
     }
