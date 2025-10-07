@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { showNotification } from './Notification';
 
-export default function FileExplorer({ tab, onNavigate }) {
+export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory }) {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -9,8 +9,8 @@ export default function FileExplorer({ tab, onNavigate }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const lastSelectedIndex = useRef(null);
   const focusedIndex = useRef(null);
-  const lastClickedDir = useRef(null); // directory armed to open
-  const armedDirIndex = useRef(null);  // index of armed folder
+  const lastClickedDir = useRef(null);
+  const armedDirIndex = useRef(null);
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -48,12 +48,11 @@ export default function FileExplorer({ tab, onNavigate }) {
   }, [files, selectedFiles]);
 
   const handleEnterKey = () => {
-    // If multi-selection, find top folder (lowest index) in selection
     const selectedIndexes = selectedFiles
       .map(name => files.findIndex(f => f.name === name))
       .filter(i => i >= 0);
     const folderIndexes = selectedIndexes.filter(i => files[i].type === 'd');
-    if (!folderIndexes.length) return; // no folder to open
+    if (!folderIndexes.length) return;
 
     const topFolderIndex = Math.min(...folderIndexes);
     const topFolder = files[topFolderIndex];
@@ -63,7 +62,7 @@ export default function FileExplorer({ tab, onNavigate }) {
     } else {
       lastClickedDir.current = topFolder.name;
       armedDirIndex.current = topFolderIndex;
-      setSelectedFiles([topFolder.name]); // deselect others
+      setSelectedFiles([topFolder.name]);
     }
   };
 
@@ -159,6 +158,29 @@ export default function FileExplorer({ tab, onNavigate }) {
     }
   }
 
+  const handleDragStart = (e, file, index) => {
+    // Only allow dragging single directories
+    if (file.type !== 'd' || selectedFiles.length !== 1 || !selectedFiles.includes(file.name)) {
+      e.preventDefault();
+      return;
+    }
+
+    const directoryPath = tab.type === 'local' 
+      ? file.path 
+      : (file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`);
+
+    const dragData = {
+      type: 'directory',
+      name: file.name,
+      path: directoryPath,
+      tabType: tab.type,
+      connection: tab.connection
+    };
+
+    e.dataTransfer.setData('application/directory', JSON.stringify(dragData));
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
   const handleFileClick = (file, index, event) => {
     let newSelectedFiles = [];
 
@@ -180,7 +202,6 @@ export default function FileExplorer({ tab, onNavigate }) {
     lastSelectedIndex.current = index;
     focusedIndex.current = index;
 
-    // Two-click rule / armed folder
     if (file.type === "d" && newSelectedFiles.length === 1 && newSelectedFiles[0] === file.name) {
       if (lastClickedDir.current === file.name) {
         navigateDirectory(file);
@@ -269,9 +290,13 @@ export default function FileExplorer({ tab, onNavigate }) {
         {files.map((f, idx) => {
           const isSelected = selectedFiles.includes(f.name);
           const isArmed = armedDirIndex.current === idx;
+          const isDraggable = f.type === 'd' && selectedFiles.length === 1 && isSelected;
+          
           return (
             <li 
-              key={f.name} 
+              key={f.name}
+              draggable={isDraggable}
+              onDragStart={(e) => handleDragStart(e, f, idx)}
               onClick={(e) => handleFileClick(f, idx, e)}
               style={{ 
                 whiteSpace: "nowrap", 
@@ -280,7 +305,7 @@ export default function FileExplorer({ tab, onNavigate }) {
                 padding: "6px 8px", 
                 fontSize: "13px", 
                 color: "#e0e0e0", 
-                cursor: "pointer", 
+                cursor: isDraggable ? "grab" : "pointer", 
                 transition: "background 0.2s",
                 display: "flex",
                 alignItems: "center",

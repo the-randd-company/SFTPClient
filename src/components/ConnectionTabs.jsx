@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-export default function ConnectionTabs({ paneId, tabs, activeTabId, onSwitch, onMove, onDelete, onClosePane, onRenameTab }) {
+export default function ConnectionTabs({ paneId, tabs, activeTabId, onSwitch, onMove, onDelete, onClosePane, onRenameTab, onCreateTabFromDirectory }) {
   const [dragging, setDragging] = useState(false);
   const [menu, setMenu] = useState({ visible: false, x: 0, y: 0, tabId: null });
 
@@ -14,30 +14,70 @@ export default function ConnectionTabs({ paneId, tabs, activeTabId, onSwitch, on
 
   const handleDrop = (e) => {
     e.preventDefault();
+    
+    // Check if it's a directory being dropped
+    const directoryData = e.dataTransfer.getData('application/directory');
+    if (directoryData) {
+      try {
+        const dirInfo = JSON.parse(directoryData);
+        onCreateTabFromDirectory(paneId, dirInfo);
+        return;
+      } catch (err) {
+        console.error('Failed to parse directory data:', err);
+      }
+    }
+
+    // Otherwise handle tab drop
     try {
       const raw = e.dataTransfer.getData('application/tab') || e.dataTransfer.getData('text/plain');
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.tabId != null && parsed.fromPaneId != null) { onMove(parsed.tabId, paneId); return; }
+      if (parsed && parsed.tabId != null && parsed.fromPaneId != null) { 
+        onMove(parsed.tabId, paneId); 
+        return; 
+      }
     } catch {
       const parts = (e.dataTransfer.getData('text/plain') || '').split(',');
-      if (parts.length >= 2) { const [tabId] = parts.map(Number); if (!isNaN(tabId)) onMove(tabId, paneId); }
+      if (parts.length >= 2) { 
+        const [tabId] = parts.map(Number); 
+        if (!isNaN(tabId)) onMove(tabId, paneId); 
+      }
     }
   };
 
   const handleDropNewPane = (e) => {
     e.preventDefault();
+    
+    // Check if it's a directory being dropped
+    const directoryData = e.dataTransfer.getData('application/directory');
+    if (directoryData) {
+      try {
+        const dirInfo = JSON.parse(directoryData);
+        onCreateTabFromDirectory(null, dirInfo);
+        return;
+      } catch (err) {
+        console.error('Failed to parse directory data:', err);
+      }
+    }
+
+    // Otherwise handle tab drop to new pane
     try {
       const raw = e.dataTransfer.getData('application/tab') || e.dataTransfer.getData('text/plain');
       const parsed = JSON.parse(raw);
-      if (parsed && parsed.tabId != null && parsed.fromPaneId != null) { onMove(parsed.tabId, null); return; }
+      if (parsed && parsed.tabId != null && parsed.fromPaneId != null) { 
+        onMove(parsed.tabId, null); 
+        return; 
+      }
     } catch {
       const parts = (e.dataTransfer.getData('text/plain') || '').split(',');
-      if (parts.length >= 2) { const [tabId] = parts.map(Number); if (!isNaN(tabId)) onMove(tabId, null); }
+      if (parts.length >= 2) { 
+        const [tabId] = parts.map(Number); 
+        if (!isNaN(tabId)) onMove(tabId, null); 
+      }
     }
   };
 
   const openMenu = (e, tabId) => {
-    if (e.target.dataset.plus) return; // Don't open menu on "+" button
+    if (e.target.dataset.plus) return;
     e.preventDefault();
     setMenu({ visible: true, x: e.clientX, y: e.clientY, tabId });
   };
@@ -75,7 +115,8 @@ export default function ConnectionTabs({ paneId, tabs, activeTabId, onSwitch, on
       {/* + Square */}
       <div
         data-plus
-        onDragOver={e => e.preventDefault()} onDrop={handleDropNewPane}
+        onDragOver={e => e.preventDefault()} 
+        onDrop={handleDropNewPane}
         style={{
           width: 28, height: 28, margin: '0 8px', border: '1px solid #333', borderRadius: 4,
           display: 'flex', alignItems: 'center', justifyContent: 'center',

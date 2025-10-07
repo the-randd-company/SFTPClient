@@ -58,6 +58,49 @@ export default function PaneContainer({
     return null;
   };
 
+  const createTabFromDirectory = (targetPaneId, dirInfo) => {
+    setPanes((prev) => {
+      const allTabs = prev.flatMap(p => p.tabs);
+      const existingTab = allTabs.find(t => {
+        const samePathAndType = t.path === dirInfo.path && t.type === dirInfo.tabType;
+        const sameConnection = JSON.stringify(t.connection) === JSON.stringify(dirInfo.connection);
+        return samePathAndType && sameConnection;
+      });
+
+      if (existingTab) {
+        const existingPane = prev.find(p => p.tabs.some(t => t.id === existingTab.id));
+        if (existingPane) {
+          return prev.map(p => p.id === existingPane.id ? { ...p, activeTabId: existingTab.id } : p);
+        }
+        return prev;
+      }
+
+      const newTabId = ++tabIdCounter.current;
+      const newTab = {
+        id: newTabId,
+        name: dirInfo.name,
+        type: dirInfo.tabType,
+        path: dirInfo.path,
+        connection: dirInfo.connection
+      };
+
+      let updated = [...prev];
+
+      if (targetPaneId === null) {
+        const newPaneId = ++paneIdCounter.current;
+        updated.push({ id: newPaneId, tabs: [newTab], activeTabId: newTabId });
+      } else {
+        updated = updated.map(p => 
+          p.id === targetPaneId 
+            ? { ...p, tabs: [...p.tabs, newTab], activeTabId: newTabId }
+            : p
+        );
+      }
+
+      return updated;
+    });
+  };
+
   const moveTab = (fromPaneId, tabId, toPaneId = null) => {
     setPanes((prev) => {
       const fromPane = prev.find((p) => p.id === Number(fromPaneId));
@@ -177,8 +220,15 @@ export default function PaneContainer({
                 onDelete={tabId => deleteTab(pane.id, tabId)}
                 onClosePane={() => closePane(pane.id)}
                 onRenameTab={(tabId, newName) => renameTab(pane.id, tabId, newName)}
+                onCreateTabFromDirectory={createTabFromDirectory}
               />
-              {activeTab && <FileExplorer tab={activeTab} onNavigate={path => updateTabPath(activeTab.id, path)} />}
+              {activeTab && (
+                <FileExplorer 
+                  tab={activeTab} 
+                  onNavigate={path => updateTabPath(activeTab.id, path)}
+                  onCreateTabFromDirectory={createTabFromDirectory}
+                />
+              )}
             </div>
           );
         })}
