@@ -22,31 +22,6 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
     armedDirIndex.current = null;
   }, [tab.path, tab.type, tab.connection?.id]);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (!files.length) return;
-
-      let newIndex = focusedIndex.current !== null ? focusedIndex.current : 0;
-
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        newIndex = Math.min(files.length - 1, newIndex + 1);
-        focusAndScroll(newIndex, e.shiftKey, e.ctrlKey || e.metaKey);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        newIndex = Math.max(0, newIndex - 1);
-        focusAndScroll(newIndex, e.shiftKey, e.ctrlKey || e.metaKey);
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        handleEnterKey();
-      }
-    };
-
-    const container = containerRef.current;
-    container?.addEventListener('keydown', handleKeyDown);
-    return () => container?.removeEventListener('keydown', handleKeyDown);
-  }, [files, selectedFiles]);
-
   const handleEnterKey = () => {
     const selectedIndexes = selectedFiles
       .map(name => files.findIndex(f => f.name === name))
@@ -89,20 +64,26 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
   };
 
   const navigateDirectory = (file) => {
-    if (tab.type === 'local') {
-      onNavigate(file.path);
-    } else {
-      const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
-      onNavigate(newPath);
+    try {
+      if (tab.type === 'local') {
+        onNavigate(file.path);
+      } else {
+        const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
+        onNavigate(newPath);
+      }
+      lastClickedDir.current = null;
+      armedDirIndex.current = null;
+    } catch (err) {
+      console.error('Navigation failed:', err);
+      showNotification(`Failed to navigate: ${err.message}`, 'error');
+      onNavigate(tab.path); // fallback to original path
     }
-    lastClickedDir.current = null;
-    armedDirIndex.current = null;
   };
 
   async function fetchFiles() {
     const cacheKey = tab.type === "local" ? `local:${tab.path}` : `remote:${tab.connection?.id}:${tab.path}`;
     if (cache[cacheKey]) {
-      setFiles(cache[cacheKey]);
+      setFiles(sortFiles(cache[cacheKey]));
       setLoading(false);
       return;
     }
@@ -112,18 +93,22 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
 
     try {
       let fileList;
+
       if (tab.type === "local") {
         if (window.electronAPI) {
-          fileList = await window.electronAPI.readDirectory(tab.path);
-          setFiles(fileList);
-          setCache(prev => ({ ...prev, [cacheKey]: fileList }));
+          try {
+            fileList = await window.electronAPI.readDirectory(tab.path);
+          } catch (err) {
+            console.error('Local directory read failed:', err);
+            showNotification(`Permission denied or error reading ${tab.path}`, 'error');
+            fileList = []; // fallback
+          }
         } else {
           fileList = [
             { name: "Documents", type: "d", path: "/Documents" },
             { name: "Downloads", type: "d", path: "/Downloads" },
             { name: "file.txt", type: "f", path: "/file.txt" }
           ];
-          setFiles(fileList);
         }
       } else {
         if (window.electronAPI && tab.connection) {
@@ -134,32 +119,39 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
               ...f,
               path: `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${f.name}`
             }));
-            setFiles(fileList);
-            setCache(prev => ({ ...prev, [cacheKey]: fileList }));
-            showNotification(`Connected to ${tab.connection.name}`, "success");
           } catch (err) {
-            showNotification(`Failed to connect to ${tab.connection.name}: ${err.message}`, "error");
-            throw err;
+            console.error(`SFTP error on ${tab.path}:`, err);
+            showNotification(`Permission denied or error reading ${tab.path} on ${tab.connection.name}`, 'error');
+            fileList = []; // fallback
           }
         } else {
-          fileList = [
-            { name: "var", type: "d" },
-            { name: "home", type: "d" },
-            { name: "config.json", type: "f" }
-          ];
-          setFiles(fileList);
+          fileList = [];
         }
       }
+
+      setFiles(sortFiles(fileList));
+      setCache(prev => ({ ...prev, [cacheKey]: fileList }));
     } catch (err) {
+      console.error('Fetch files failed:', err);
       setError(err.message);
-      console.error("Failed to fetch files:", err);
+      setFiles([]);
+      onNavigate(tab.path); // fallback
     } finally {
       setLoading(false);
     }
   }
 
+  // helper function: files first, directories second, alphabetically
+  function sortFiles(fileArray) {
+    return [...fileArray].sort((a, b) => {
+      if (a.type === b.type) {
+        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      }
+      return a.type === "f" ? -1 : 1; // files first
+    });
+  }
+
   const handleDragStart = (e, file, index) => {
-    // Only allow dragging single directories
     if (file.type !== 'd' || selectedFiles.length !== 1 || !selectedFiles.includes(file.name)) {
       e.preventDefault();
       return;
@@ -216,32 +208,32 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
   };
 
   const handleGoUp = () => {
-    if (tab.type === "local") {
-      if (tab.path.match(/^[A-Z]:\\?$/i)) return;
-      const pathParts = tab.path.split(/[/\\]/).filter(Boolean);
-      pathParts.pop();
-      let newPath;
-      if (pathParts.length === 1 && pathParts[0].match(/^[A-Z]:$/i)) {
-        newPath = pathParts[0] + "\\";
-      } else if (pathParts.length === 0) {
-        newPath = "C:\\";
+    try {
+      if (tab.type === "local") {
+        if (tab.path.match(/^[A-Z]:\\?$/i)) return;
+        const pathParts = tab.path.split(/[/\\]/).filter(Boolean);
+        pathParts.pop();
+        let newPath;
+        if (pathParts.length === 1 && pathParts[0].match(/^[A-Z]:$/i)) newPath = pathParts[0] + "\\";
+        else if (pathParts.length === 0) newPath = "C:\\";
+        else newPath = pathParts.join("\\") + "\\";
+        onNavigate(newPath);
       } else {
-        newPath = pathParts.join("\\");
-        if (!newPath.endsWith("\\")) newPath += "\\";
+        if (tab.path === "/") return;
+        const pathParts = tab.path.split("/").filter(Boolean);
+        const newPath = "/" + pathParts.slice(0, -1).join("/");
+        onNavigate(newPath);
       }
-      onNavigate(newPath);
-    } else {
-      if (tab.path === "/") return;
-      const pathParts = tab.path.split("/").filter(Boolean);
-      pathParts.pop();
-      const newPath = "/" + pathParts.join("/");
-      onNavigate(newPath);
+      setSelectedFiles([]);
+      lastSelectedIndex.current = null;
+      focusedIndex.current = null;
+      lastClickedDir.current = null;
+      armedDirIndex.current = null;
+    } catch (err) {
+      console.error('Failed to go up:', err);
+      showNotification('Cannot go up: ' + err.message, 'error');
+      onNavigate(tab.path); // fallback
     }
-    setSelectedFiles([]);
-    lastSelectedIndex.current = null;
-    focusedIndex.current = null;
-    lastClickedDir.current = null;
-    armedDirIndex.current = null;
   };
 
   const canGoUp = tab.type === "local" 
@@ -275,10 +267,10 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
               fontSize: "13px", 
               color: "#4a9eff", 
               cursor: "pointer", 
-              transition: "background 0.2s",
               display: "flex",
               alignItems: "center",
-              fontWeight: "500"
+              fontWeight: "500",
+              transition: "background 0.2s"
             }} 
             onMouseEnter={e => e.currentTarget.style.background = "#2a2a2a"} 
             onMouseLeave={e => e.currentTarget.style.background = "transparent"}
@@ -306,10 +298,10 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
                 fontSize: "13px", 
                 color: "#e0e0e0", 
                 cursor: isDraggable ? "grab" : "pointer", 
-                transition: "background 0.2s",
                 display: "flex",
                 alignItems: "center",
-                background: isSelected ? "#3a3a5c" : "transparent"
+                background: isSelected ? "#3a3a5c" : "transparent",
+                transition: "background 0.2s"
               }} 
               onMouseEnter={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "#2a2a2a"} 
               onMouseLeave={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "transparent"}
