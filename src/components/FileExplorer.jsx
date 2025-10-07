@@ -8,12 +8,97 @@ export default function FileExplorer({ tab, onNavigate }) {
   const [cache, setCache] = useState({});
   const [selectedFiles, setSelectedFiles] = useState([]);
   const lastSelectedIndex = useRef(null);
+  const focusedIndex = useRef(null);
+  const lastClickedDir = useRef(null); // directory armed to open
+  const armedDirIndex = useRef(null);  // index of armed folder
+  const containerRef = useRef(null);
 
   useEffect(() => {
     fetchFiles();
     setSelectedFiles([]);
     lastSelectedIndex.current = null;
+    focusedIndex.current = null;
+    lastClickedDir.current = null;
+    armedDirIndex.current = null;
   }, [tab.path, tab.type, tab.connection?.id]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (!files.length) return;
+
+      let newIndex = focusedIndex.current !== null ? focusedIndex.current : 0;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        newIndex = Math.min(files.length - 1, newIndex + 1);
+        focusAndScroll(newIndex, e.shiftKey, e.ctrlKey || e.metaKey);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        newIndex = Math.max(0, newIndex - 1);
+        focusAndScroll(newIndex, e.shiftKey, e.ctrlKey || e.metaKey);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleEnterKey();
+      }
+    };
+
+    const container = containerRef.current;
+    container?.addEventListener('keydown', handleKeyDown);
+    return () => container?.removeEventListener('keydown', handleKeyDown);
+  }, [files, selectedFiles]);
+
+  const handleEnterKey = () => {
+    // If multi-selection, find top folder (lowest index) in selection
+    const selectedIndexes = selectedFiles
+      .map(name => files.findIndex(f => f.name === name))
+      .filter(i => i >= 0);
+    const folderIndexes = selectedIndexes.filter(i => files[i].type === 'd');
+    if (!folderIndexes.length) return; // no folder to open
+
+    const topFolderIndex = Math.min(...folderIndexes);
+    const topFolder = files[topFolderIndex];
+
+    if (lastClickedDir.current === topFolder.name) {
+      navigateDirectory(topFolder);
+    } else {
+      lastClickedDir.current = topFolder.name;
+      armedDirIndex.current = topFolderIndex;
+      setSelectedFiles([topFolder.name]); // deselect others
+    }
+  };
+
+  const focusAndScroll = (index, shiftKey, ctrlKey) => {
+    focusedIndex.current = index;
+    const file = files[index];
+
+    if (shiftKey && lastSelectedIndex.current !== null) {
+      const start = Math.min(lastSelectedIndex.current, index);
+      const end = Math.max(lastSelectedIndex.current, index);
+      const range = files.slice(start, end + 1).map(f => f.name);
+      const newSelected = Array.from(new Set([...selectedFiles, ...range]));
+      setSelectedFiles(newSelected);
+    } else if (ctrlKey) {
+      // Ctrl/Cmd does not change selection
+    } else {
+      setSelectedFiles([file.name]);
+      lastSelectedIndex.current = index;
+    }
+
+    const container = containerRef.current;
+    const child = container?.querySelectorAll('li')[index + (canGoUp ? 1 : 0)];
+    child?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const navigateDirectory = (file) => {
+    if (tab.type === 'local') {
+      onNavigate(file.path);
+    } else {
+      const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
+      onNavigate(newPath);
+    }
+    lastClickedDir.current = null;
+    armedDirIndex.current = null;
+  };
 
   async function fetchFiles() {
     const cacheKey = tab.type === "local" ? `local:${tab.path}` : `remote:${tab.connection?.id}:${tab.path}`;
@@ -25,7 +110,7 @@ export default function FileExplorer({ tab, onNavigate }) {
 
     setLoading(true);
     setError(null);
-    
+
     try {
       let fileList;
       if (tab.type === "local") {
@@ -75,38 +160,37 @@ export default function FileExplorer({ tab, onNavigate }) {
   }
 
   const handleFileClick = (file, index, event) => {
-    if (file.type === "d") {
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        // No modifier: navigate
-        if (tab.type === "local") {
-          onNavigate(file.path);
-        } else {
-          const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
-          onNavigate(newPath);
-        }
-        return;
-      }
-    }
+    let newSelectedFiles = [];
 
-    // Multi-selection logic
     if (event.shiftKey && lastSelectedIndex.current !== null) {
       const start = Math.min(lastSelectedIndex.current, index);
       const end = Math.max(lastSelectedIndex.current, index);
-      const range = files.slice(start, end + 1).map(f => f.name);
-      const newSelected = Array.from(new Set([...selectedFiles, ...range]));
-      setSelectedFiles(newSelected);
+      newSelectedFiles = Array.from(new Set([...selectedFiles, ...files.slice(start, end + 1).map(f => f.name)]));
     } else if (event.ctrlKey || event.metaKey) {
-      // Toggle selection
       if (selectedFiles.includes(file.name)) {
-        setSelectedFiles(selectedFiles.filter(f => f !== file.name));
+        newSelectedFiles = selectedFiles.filter(f => f !== file.name);
       } else {
-        setSelectedFiles([...selectedFiles, file.name]);
+        newSelectedFiles = [...selectedFiles, file.name];
       }
-      lastSelectedIndex.current = index;
     } else {
-      // Single selection
-      setSelectedFiles([file.name]);
-      lastSelectedIndex.current = index;
+      newSelectedFiles = [file.name];
+    }
+
+    setSelectedFiles(newSelectedFiles);
+    lastSelectedIndex.current = index;
+    focusedIndex.current = index;
+
+    // Two-click rule / armed folder
+    if (file.type === "d" && newSelectedFiles.length === 1 && newSelectedFiles[0] === file.name) {
+      if (lastClickedDir.current === file.name) {
+        navigateDirectory(file);
+      } else {
+        lastClickedDir.current = file.name;
+        armedDirIndex.current = index;
+      }
+    } else {
+      lastClickedDir.current = null;
+      armedDirIndex.current = null;
     }
   };
 
@@ -132,6 +216,11 @@ export default function FileExplorer({ tab, onNavigate }) {
       const newPath = "/" + pathParts.join("/");
       onNavigate(newPath);
     }
+    setSelectedFiles([]);
+    lastSelectedIndex.current = null;
+    focusedIndex.current = null;
+    lastClickedDir.current = null;
+    armedDirIndex.current = null;
   };
 
   const canGoUp = tab.type === "local" 
@@ -142,9 +231,14 @@ export default function FileExplorer({ tab, onNavigate }) {
   if (error) return <div style={{ padding: 20, color: "#ff4a4a", fontSize: "13px" }}>Error: {error}</div>;
 
   return (
-    <div style={{ padding: 12, overflow: "auto", flex: 1, background: "#1f1f1f" }}>
-      <div style={{ fontSize: "12px", color: "#888", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid #2a2a2a" }}>
+    <div 
+      ref={containerRef} 
+      tabIndex={0} 
+      style={{ padding: 12, overflow: "auto", flex: 1, background: "#1f1f1f", outline: "none" }}
+    >
+      <div style={{ fontSize: "12px", color: "#888", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid #2a2a2a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         <span style={{ fontFamily: "monospace" }}>
+          {armedDirIndex.current !== null ? '> ' : ''}
           {tab.path}
         </span>
       </div>
@@ -174,6 +268,7 @@ export default function FileExplorer({ tab, onNavigate }) {
         )}
         {files.map((f, idx) => {
           const isSelected = selectedFiles.includes(f.name);
+          const isArmed = armedDirIndex.current === idx;
           return (
             <li 
               key={f.name} 
@@ -195,6 +290,7 @@ export default function FileExplorer({ tab, onNavigate }) {
               onMouseLeave={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "transparent"}
             >
               <span style={{ marginRight: "8px" }}>{f.type === "d" ? "📁" : "📄"}</span>
+              {isArmed ? '> ' : ''}
               {f.name}
             </li>
           );
