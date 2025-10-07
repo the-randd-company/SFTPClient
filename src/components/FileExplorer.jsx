@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { showNotification } from './Notification';
 
 export default function FileExplorer({ tab, onNavigate }) {
@@ -6,13 +6,16 @@ export default function FileExplorer({ tab, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cache, setCache] = useState({});
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const lastSelectedIndex = useRef(null);
 
   useEffect(() => {
     fetchFiles();
+    setSelectedFiles([]);
+    lastSelectedIndex.current = null;
   }, [tab.path, tab.type, tab.connection?.id]);
 
   async function fetchFiles() {
-    // Check cache first
     const cacheKey = tab.type === "local" ? `local:${tab.path}` : `remote:${tab.connection?.id}:${tab.path}`;
     if (cache[cacheKey]) {
       setFiles(cache[cacheKey]);
@@ -26,13 +29,11 @@ export default function FileExplorer({ tab, onNavigate }) {
     try {
       let fileList;
       if (tab.type === "local") {
-        // Read local file system via Electron IPC
         if (window.electronAPI) {
           fileList = await window.electronAPI.readDirectory(tab.path);
           setFiles(fileList);
           setCache(prev => ({ ...prev, [cacheKey]: fileList }));
         } else {
-          // Fallback for development without Electron
           fileList = [
             { name: "Documents", type: "d", path: "/Documents" },
             { name: "Downloads", type: "d", path: "/Downloads" },
@@ -41,7 +42,6 @@ export default function FileExplorer({ tab, onNavigate }) {
           setFiles(fileList);
         }
       } else {
-        // Read remote file system via SFTP
         if (window.electronAPI && tab.connection) {
           showNotification(`Connecting to ${tab.connection.name}...`, "info");
           try {
@@ -58,7 +58,6 @@ export default function FileExplorer({ tab, onNavigate }) {
             throw err;
           }
         } else {
-          // Fallback
           fileList = [
             { name: "var", type: "d" },
             { name: "home", type: "d" },
@@ -75,32 +74,49 @@ export default function FileExplorer({ tab, onNavigate }) {
     }
   }
 
-  const handleFileClick = (file) => {
+  const handleFileClick = (file, index, event) => {
     if (file.type === "d") {
-      // Navigate into directory
-      if (tab.type === "local") {
-        // Use the full path provided by the file object
-        onNavigate(file.path);
-      } else {
-        // For remote SFTP, construct Unix-style path
-        const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
-        onNavigate(newPath);
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        // No modifier: navigate
+        if (tab.type === "local") {
+          onNavigate(file.path);
+        } else {
+          const newPath = file.path || `${tab.path}${tab.path.endsWith('/') ? '' : '/'}${file.name}`;
+          onNavigate(newPath);
+        }
+        return;
       }
+    }
+
+    // Multi-selection logic
+    if (event.shiftKey && lastSelectedIndex.current !== null) {
+      const start = Math.min(lastSelectedIndex.current, index);
+      const end = Math.max(lastSelectedIndex.current, index);
+      const range = files.slice(start, end + 1).map(f => f.name);
+      const newSelected = Array.from(new Set([...selectedFiles, ...range]));
+      setSelectedFiles(newSelected);
+    } else if (event.ctrlKey || event.metaKey) {
+      // Toggle selection
+      if (selectedFiles.includes(file.name)) {
+        setSelectedFiles(selectedFiles.filter(f => f !== file.name));
+      } else {
+        setSelectedFiles([...selectedFiles, file.name]);
+      }
+      lastSelectedIndex.current = index;
+    } else {
+      // Single selection
+      setSelectedFiles([file.name]);
+      lastSelectedIndex.current = index;
     }
   };
 
   const handleGoUp = () => {
     if (tab.type === "local") {
-      // For Windows paths
-      if (tab.path.match(/^[A-Z]:\\?$/i)) {
-        // Already at root (e.g., "C:\"), can't go up
-        return;
-      }
+      if (tab.path.match(/^[A-Z]:\\?$/i)) return;
       const pathParts = tab.path.split(/[/\\]/).filter(Boolean);
       pathParts.pop();
       let newPath;
       if (pathParts.length === 1 && pathParts[0].match(/^[A-Z]:$/i)) {
-        // Going to drive root
         newPath = pathParts[0] + "\\";
       } else if (pathParts.length === 0) {
         newPath = "C:\\";
@@ -110,8 +126,7 @@ export default function FileExplorer({ tab, onNavigate }) {
       }
       onNavigate(newPath);
     } else {
-      // For remote/SFTP paths (Unix-style)
-      if (tab.path === "/") return; // Already at root
+      if (tab.path === "/") return;
       const pathParts = tab.path.split("/").filter(Boolean);
       pathParts.pop();
       const newPath = "/" + pathParts.join("/");
@@ -157,29 +172,33 @@ export default function FileExplorer({ tab, onNavigate }) {
             ..
           </li>
         )}
-        {files.map(f => (
-          <li 
-            key={f.name} 
-            onClick={() => handleFileClick(f)}
-            style={{ 
-              whiteSpace: "nowrap", 
-              overflow: "hidden", 
-              textOverflow: "ellipsis", 
-              padding: "6px 8px", 
-              fontSize: "13px", 
-              color: "#e0e0e0", 
-              cursor: "pointer", 
-              transition: "background 0.2s",
-              display: "flex",
-              alignItems: "center"
-            }} 
-            onMouseEnter={e => e.currentTarget.style.background = "#2a2a2a"} 
-            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-          >
-            <span style={{ marginRight: "8px" }}>{f.type === "d" ? "📁" : "📄"}</span>
-            {f.name}
-          </li>
-        ))}
+        {files.map((f, idx) => {
+          const isSelected = selectedFiles.includes(f.name);
+          return (
+            <li 
+              key={f.name} 
+              onClick={(e) => handleFileClick(f, idx, e)}
+              style={{ 
+                whiteSpace: "nowrap", 
+                overflow: "hidden", 
+                textOverflow: "ellipsis", 
+                padding: "6px 8px", 
+                fontSize: "13px", 
+                color: "#e0e0e0", 
+                cursor: "pointer", 
+                transition: "background 0.2s",
+                display: "flex",
+                alignItems: "center",
+                background: isSelected ? "#3a3a5c" : "transparent"
+              }} 
+              onMouseEnter={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "#2a2a2a"} 
+              onMouseLeave={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "transparent"}
+            >
+              <span style={{ marginRight: "8px" }}>{f.type === "d" ? "📁" : "📄"}</span>
+              {f.name}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
