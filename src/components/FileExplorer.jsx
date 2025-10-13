@@ -247,9 +247,32 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
     <div 
       ref={containerRef} 
       tabIndex={0} 
-      style={{ padding: 12, overflow: "auto", flex: 1, background: "#1f1f1f", outline: "none" }}
+      style={{ 
+        padding: 12, 
+        overflow: "auto", 
+        flex: 1, 
+        background: "#1f1f1f", 
+        outline: "none",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        MozUserSelect: "none",
+        msUserSelect: "none"
+      }}
     >
-      <div style={{ fontSize: "12px", color: "#888", marginBottom: "12px", paddingBottom: "8px", borderBottom: "1px solid #2a2a2a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+      <div style={{ 
+        fontSize: "12px", 
+        color: "#888", 
+        marginBottom: "12px", 
+        paddingBottom: "8px", 
+        borderBottom: "1px solid #2a2a2a", 
+        whiteSpace: "nowrap", 
+        overflow: "hidden", 
+        textOverflow: "ellipsis",
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        MozUserSelect: "none",
+        msUserSelect: "none"
+      }}>
         <span style={{ fontFamily: "monospace" }}>
           {armedDirIndex.current !== null ? '> ' : ''}
           {tab.path}
@@ -270,7 +293,11 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
               display: "flex",
               alignItems: "center",
               fontWeight: "500",
-              transition: "background 0.2s"
+              transition: "background 0.2s",
+              userSelect: "none",
+              WebkitUserSelect: "none",
+              MozUserSelect: "none",
+              msUserSelect: "none"
             }} 
             onMouseEnter={e => e.currentTarget.style.background = "#2a2a2a"} 
             onMouseLeave={e => e.currentTarget.style.background = "transparent"}
@@ -301,7 +328,11 @@ export default function FileExplorer({ tab, onNavigate, onCreateTabFromDirectory
                 display: "flex",
                 alignItems: "center",
                 background: isSelected ? "#3a3a5c" : "transparent",
-                transition: "background 0.2s"
+                transition: "background 0.2s",
+                userSelect: "none",
+                WebkitUserSelect: "none",
+                MozUserSelect: "none",
+                msUserSelect: "none"
               }} 
               onMouseEnter={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "#2a2a2a"} 
               onMouseLeave={e => e.currentTarget.style.background = isSelected ? "#3a3a5c" : "transparent"}

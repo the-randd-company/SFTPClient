@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("menu-toggle-connection-pills", callback);
     return () => ipcRenderer.removeListener("menu-toggle-connection-pills", callback);
   },
+
   
   // File system operations
   readDirectory: (dirPath) => ipcRenderer.invoke("fs-readdir", dirPath),
@@ -21,5 +22,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // SFTP operations
   sftpListFiles: (connection, path) => ipcRenderer.invoke("sftp-list-files", connection, path),
   sftpDownload: (connection, remotePath, localPath) => ipcRenderer.invoke("sftp-download", connection, remotePath, localPath),
-  sftpUpload: (connection, localPath, remotePath) => ipcRenderer.invoke("sftp-upload", connection, localPath, remotePath)
+  sftpUpload: (connection, localPath, remotePath) => ipcRenderer.invoke("sftp-upload", connection, localPath, remotePath),
+  
+  // Connection persistence operations
+  saveConnections: (connections) => ipcRenderer.invoke("connections-save", connections),
+  loadConnections: () => ipcRenderer.invoke("connections-load"),
+  addConnection: (connection) => ipcRenderer.invoke("connections-add", connection),
+  updateConnection: (connectionId, updates) => ipcRenderer.invoke("connections-update", connectionId, updates),
+  deleteConnection: (connectionId) => ipcRenderer.invoke("connections-delete", connectionId)
 });

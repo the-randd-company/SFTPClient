@@ -19,16 +19,27 @@ export default function ConnectionManager({ connections, onAddConnection, onDele
   }, [showForm]);
 
   const handleAdd = () => {
-    if (!name || !host || !username) return;
-
+    if (!name || !host) return;
+  
+    let finalUsername = username; // react doesn't allow for destructuring var and directly reassigning
+    let finalHost = host;
+  
+    if (!finalUsername) {
+      if (host.includes('@')) {
+        [finalUsername, finalHost] = host.split('@');
+      } else {
+        return;
+      }
+    }
+  
     const newConnection = {
       name,
-      host,
+      host: finalHost,
       port,
-      username,
+      username: finalUsername,
       password
     };
-
+  
     onAddConnection(newConnection);
     setShowForm(false);
   };
